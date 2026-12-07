@@ -1,184 +1,219 @@
 # TripSplit
 
-TripSplit is a collaborative group trip planner with multi-stop route planning, free interactive maps, OAuth user profiles, date-aware expense splitting, and deterministic end-of-trip settlement. Built for the **GDG IIT Patna × Hack2Skill** problem statement and ready to deploy on **Vercel**.
+> **GDG IIT Patna × Hack2Skill — Collaborative Group Trip Planner with Multi-Stop Routes and Smart Expense Settlement**
+
+TripSplit is a multi-user collaborative trip workspace where groups can plan multi-stop routes with different travel modes, track shared expenses with date-aware participation rules, view live balances, and settle end-of-trip costs with a minimized number of transfers.
 
 ---
 
-## Core & Extra Features
-
-### Core Requirements Implemented
-- **Multi-user Trips & Invites**: Create new trips (name, origin, destination, dates, base currency) or join ongoing trips via a shareable invite link (`/?join=CODE`) or join code.
-- **Role-Based Group Management**: `Trip Admin` and `Member` roles. Admins can manage roles, add members with custom join times, mark members as left/inactive (`leftAt`), override late-joiner exclusions on specific expenses, and close/reopen the trip.
-- **Multi-Stop Route Planning**: Support for origin, destination, and any number of intermediate stops. Insert stops at any position, edit stop arrival/duration/notes, delete intermediate stops, reorder stops, and choose per-leg travel modes (`train`, `cab`, `bus`, `flight`, `bike`, `walk`).
-- **Date-Aware Expense Tracking**: Track expenses across 6 categories (`Stay`, `Food`, `Transport`, `Activities`, `Shopping`, `Other`), mark fixed/advance costs (`hotel`, `tickets`, `cab`), and split either **Equally** (largest-remainder integer rounding) or by **Exact Amounts per person** with live sum validation.
-- **Late Joiner & Early Leaver Rules**: Automatically excludes members from expenses dated before their `joinedAt` or after their `leftAt`, with explicit **Admin Override** support.
-- **Live Balances & End-of-Trip Analysis**:
-  - Total trip cost, per-person average spend, and fixed advance cost totals
-  - Category-wise breakdown donut chart
-  - Dynamic day-wise spending trend bar chart
-  - Paid vs. Consumed comparison per member
-  - Minimized settlement plan eliminating circular debts
-
-### Extra Features (Beyond Minimum)
-- **Supabase OAuth Authentication & User Profiles**: Sign in cleanly with **Google**, **GitHub**, or **Email Magic Link** (plus an instant Evaluator Demo Profile mode so the live site has zero login friction). Customize display name, avatar badge color, preferred currency, and travel interests.
-- **Real-Time & Concurrent Edit Safety**: Optimistic version-checked saves (`409 Conflict` detection) with deterministic 3-way concurrent merging (`mergeConcurrentTrip`) plus Supabase Realtime subscriptions so simultaneous edits never lose data.
-- **Free Interactive Map & Geocoding**: MapLibre GL with **OpenFreeMap** vector tiles (no map API key required) + **OpenStreetMap Nominatim** geocoding proxy (`/api/geocode`) with a built-in fallback dictionary.
-- **Gemini AI Stop Guide (Free Tier)**: Structured destination ideas (places to visit, local food, group travel tip) powered by Google Gemini with graceful fallback when rate-limited or unconfigured. **AI never calculates money.**
-- **Carefully Designed Light & Dark Modes**: Persistent system-aware theme toggle styling every surface, chart, modal, and map layer cleanly.
-- **One-Click Exports**: Copy formatted settlement summaries to clipboard or download the full trip expense ledger as CSV.
-- **Pre-Filled Demo Trip**: Ready-to-evaluate `"Rajasthan Road Trip"` (`RAJ-724`: New Delhi → Jaipur → Ajmer → Pushkar → Udaipur) with a late joiner (`Neha`), fixed hotel/train costs, and live settlement.
+## Table of Contents
+1. [Overview](#overview)
+2. [Evaluator Demo Guide (Important: Irreversibility Notice)](#evaluator-demo-guide-important-irreversibility-notice)
+3. [Core Features Implemented](#core-features-implemented)
+4. [Extra Features Implemented (Beyond Minimum)](#extra-features-implemented-beyond-minimum)
+5. [Edge Cases Handled](#edge-cases-handled)
+6. [How the Financial & Sync Logic Works](#how-the-financial--sync-logic-works)
+7. [Tech Stack & Declared Open-Source Libraries](#tech-stack--declared-open-source-libraries)
+8. [Local Setup & Environment Variables](#local-setup--environment-variables)
+9. [Deploying to Vercel](#deploying-to-vercel)
+10. [Screenshots](#screenshots)
+11. [Security & Deterministic Money Guarantee](#security--deterministic-money-guarantee)
 
 ---
 
-## Tech Stack
+## Overview
 
-- **Framework**: Next.js 16 (App Router, API Route Handlers), React 19, TypeScript 5
-- **Styling**: Tailwind CSS v4 + custom CSS design tokens for Light & Dark themes
-- **Auth & Database**: Supabase (`@supabase/supabase-js`, `@supabase/ssr`) — OAuth, Postgres (`profiles` & `trips` tables), and Realtime
-- **Maps & Geocoding (Free Tier)**: MapLibre GL + OpenFreeMap tiles + OpenStreetMap Nominatim
-- **LLM Suggestions (Free Tier)**: Google Gemini API (`gemini-2.0-flash-lite`) via server-side `/api/suggest`
-- **Icons**: Lucide React
+Group trips break down when itineraries live in chat threads, bills sit in notes apps, friends join late or leave early, and one person has to untangle circular debts at the end. TripSplit solves this with dedicated Next.js App Router pages:
+
+- **`/`** — Clean landing gate with OAuth login (Google / GitHub), email magic link, guest mode, invite-code joining, and direct access to the pre-filled Evaluator Demo.
+- **`/overview`** — Trip KPIs, interactive route map, recent activity, and live running balances.
+- **`/route`** — Multi-stop itinerary editor with insert-anywhere stops, drag/reorder controls, per-leg travel modes + live transit-time estimates, and AI destination ideas.
+- **`/expenses`** — Shared ledger with category/fixed filters, search, member filter, equal & exact splitting, and late-joiner/early-leaver rules.
+- **`/insights`** — End-of-trip analytics (total & per-person spend, category donut chart, day-wise spending trend, Paid vs. Consumed comparison, trip close/reopen, CSV/clipboard export, and minimized debt settlement).
 
 ---
 
-## How the Financial & Collaboration Logic Works
+## Evaluator Demo Guide (Important: Irreversibility Notice)
 
-### 1. Late Joiner & Early Leaver Rule (`lib/finance.ts`)
-Each trip member stores `joinedAt` and optional `leftAt` ISO timestamps. When creating an expense at timestamp $T$:
+To make evaluation effortless without requiring OAuth account creation (per Deliverable 8.1), TripSplit includes a **pre-filled Evaluator Demo Trip** based on the sample scenario (`"Rajasthan Road Trip"`, join code `RAJ-724`, route `New Delhi → Jaipur → Ajmer → Pushkar → Udaipur`, with members `Aman`, `Riya`, `Karan`, and late joiner `Neha`).
+
+### How Evaluators Access It
+1. Open the deployed site `/` and click **"Evaluator Demo: Sample Rajasthan Trip"** (or navigate directly to `/overview?demo=1`).
+2. Use the **"Viewing as"** selector in the top-right header to switch perspectives between **Aman (Admin)**, **Riya (Member)**, **Karan (Member)**, and **Neha (Late Joiner, joined Dec 10)**.
+3. Note: Real users who sign in via OAuth/Email start in a **completely clean, isolated workspace** (no pre-existing Aman Kumar demo data leaks into new user accounts).
+
+### Irreversibility of Demo Edits
+> **IMPORTANT:** The Evaluator Demo is backed by real live persistence (Supabase Postgres / server storage), not a read-only mock.
+> - Any changes made inside the Evaluator Demo — **adding/editing/deleting route stops, adding/editing/deleting expenses, marking a member as left, toggling roles, or closing the trip** — are **persisted immediately and are irreversible from the UI** (refreshing the page will **not** reset the demo back to its initial state).
+> - Deleted stops or deleted expenses in the demo cannot be undone unless recreated manually or reset at the database level (deleting the `id = 'demo-rajasthan'` row from the `trips` table in Supabase, after which the next `GET /api/trips/demo-rajasthan` re-seeds the original sample).
+> - Because the demo trip is shared across anyone opening `?demo=1`, concurrent evaluator edits are merged by version control (`mergeConcurrentTrip`) rather than overwritten.
+
+---
+
+## Core Features Implemented
+
+### 1. Trip & Group Management
+- **Create Trips**: Set trip name, origin, destination, start/end dates, base currency (`INR`, `USD`, `EUR`, `GBP`, `AUD`, `SGD`, `AED`, `JPY`), and initial travel mode.
+- **Invite & Join**: Shareable invite links (`/?join=CODE`) or join codes (`RAJ-724`). Joining records the exact `joinedAt` ISO timestamp.
+- **Member Exit / Early Leaver**: Trip Admins can mark a member as left/inactive from a chosen date/time (`leftAt`) or reactivate them, automatically excluding them from expenses dated after exit.
+- **Roles**: `Trip Admin` (manages roles, member join/exit, late-joiner expense overrides, trip close/reopen, expense deletion) and `Member`.
+- **Multi-User Sync**: Supabase Postgres + Supabase Realtime subscriptions + background sync keep all members viewing the same trip data.
+
+### 2. Multi-Stop Route Planning
+- Supports origin, destination, and any number of intermediate stops.
+- Add stops at **any position** (start, middle, or end), edit stop details, delete intermediate stops, and reorder stops up/down.
+- Per-leg travel mode selector between consecutive stops covering all required modes: **Car/Cab, Bus, Train, Flight, Bike/Two-Wheeler, Walking**.
+- Each stop stores planned arrival date/time, duration of stay, region, coordinates, and notes.
+
+### 3. Expense Tracking & Splitting
+- Track expenses with title, integer amount, category (`Stay`, `Food`, `Transport`, `Activities`, `Shopping`, `Other`), date & time, payer, and participants.
+- **Two Split Types**:
+  - **Equal split** with deterministic integer remainder distribution.
+  - **Exact amounts per person** with live allocation counter and strict sum validation.
+- **Inherent / Fixed Advance Costs**: Toggle `Fixed advance cost` (hotel bookings, cabs, rentals, tickets) and filter fixed costs in the ledger.
+- **Date-Aware Eligibility + Admin Override**: Late joiners (`date < joinedAt`) and early leavers (`date > leftAt`) are excluded automatically by default; Trip Admins can explicitly override and include them per expense.
+
+### 4. Live Balances & End-of-Trip Analysis
+- Running net balance per member (`gets back` / `owes`) updated live across `/overview` and `/insights`.
+- **Trip Close / Reopen**: Admins can close a trip to lock new edits and present the finalized settlement report:
+  1. Total trip cost & per-person average spend
+  2. Category-wise breakdown (donut chart + percentages)
+  3. Dynamic day-wise spending trend bar chart
+  4. **Paid vs. Consumed** comparison per member
+  5. Minimized settlement plan eliminating circular debt
+
+---
+
+## Extra Features Implemented (Beyond Minimum)
+
+All extra features listed below are functional on the deployed site:
+1. **OAuth Authentication & User Profiles**: Supabase Auth with **Google OAuth**, **GitHub OAuth**, **Email Magic Link**, and Guest profile mode, plus an editable User Profile modal (display name, avatar badge color, preferred currency, travel interests, and personal trip list).
+2. **Interactive Vector Map & Free Geocoding**: MapLibre GL + OpenFreeMap vector tiles + OpenStreetMap Nominatim geocoding proxy (`/api/geocode`) with a built-in city coordinate fallback so newly added stops plot automatically.
+3. **Automatic Leg Distance & Transit-Time Estimation**: Calculates Haversine distance (`km`) per leg and dynamically recalculates estimated transit duration whenever you switch between `flight`, `train`, `cab`, `bus`, `bike`, or `walk`.
+4. **Gemini AI Destination Guide (Free Tier)**: Server-side `/api/suggest` endpoint powered by Google Gemini (`gemini-2.0-flash-lite`) suggesting places to visit, local food, and group transit tips for any stop, with graceful deterministic fallback if the key is missing or rate-limited.
+5. **Dedicated Light & Dark Modes**: Carefully designed Light and Dark themes covering the sidebar, topbar, cards, charts, modals, and MapLibre map layers with persisted user preference.
+6. **Concurrent Edit Conflict Resolution**: Version-checked `PUT /api/trips/[id]` (`409 Conflict` detection) with automatic 3-way merge (`mergeConcurrentTrip`) so simultaneous edits by two members do not overwrite each other.
+7. **One-Click Settlement & Ledger Exports**: Copy a formatted settlement summary to clipboard or export all trip expenses as CSV.
+
+---
+
+## Edge Cases Handled
+
+| Scenario | Implemented Behavior | Verified By |
+| --- | --- | --- |
+| Person joins mid-trip | Excluded from expenses dated `< joinedAt` unless Trip Admin explicitly overrides | `tests/finance.test.ts` |
+| Person leaves early | Excluded from expenses dated `> leftAt` | `tests/finance.test.ts` |
+| Expense split among subset | Only selected `splitAmong` members have shares deducted | `lib/finance.ts` |
+| Payer is part of split | `net += paid - share`, so payer's own share cancels out cleanly | `tests/finance.test.ts` |
+| Uneven amounts (e.g. ₹1 / 3) | Integer minor-unit flooring + 1-unit remainder distribution; sum always equals total | `tests/finance.test.ts` |
+| Circular debts (`A → B → C → A`) | Net balances cancel circular chains; greedy matching produces minimal payments | `tests/finance.test.ts` |
+| Concurrent edits | `version` check returns `409` with `latestTrip`; client runs `mergeConcurrentTrip` and retries | `tests/finance.test.ts` |
+| Stop inserted in middle / deleted | Route index updates immediately across UI, map, and shared store | `app/(workspace)/route` |
+| Travel mode changed | New mode saves immediately and updates leg transit-time estimate | `tests/finance.test.ts` |
+
+---
+
+## How the Financial & Sync Logic Works
+
+### Late Joiner / Early Leaver Eligibility (`lib/finance.ts`)
 ```text
-eligible = (T >= joinedAt) AND (leftAt is unset OR T <= leftAt)
+eligible(member, expenseDate) =
+  expenseDate >= member.joinedAt AND
+  (member.leftAt is undefined OR expenseDate <= member.leftAt)
 ```
-Ineligible members are excluded by default. A **Trip Admin** can explicitly toggle an **Admin Override** for any member on a given expense without altering historical membership timestamps.
+Historical expenses store their own `splitAmong` array and optional `adminOverrideIds`, so later membership changes never rewrite past bills.
 
-### 2. Exact Integer Rounding
-All monetary amounts are stored as **integer minor units** (e.g., paise/cents), never floating-point numbers. For an equal split of total $A$ across $N$ participants:
-- Base share $= \lfloor A / N \rfloor$
-- Remainder $R = A - (\text{base} \times N)$ is distributed 1 minor unit at a time to the first $R$ participants.
-- Therefore, $\sum \text{shares} \equiv A$ always holds with zero rounding drift.
-- For `exact` splits, `validateExactSplit` ensures $\sum \text{exactAmounts} \equiv A$ before saving.
+### Exact Integer Rounding
+All money values are stored in integer minor units (e.g., paise/cents), never floating-point decimals. Equal splits compute `base = Math.floor(total / n)` and `remainder = total - base * n`, adding `1` minor unit to the first `remainder` participants. `validateExactSplit` guarantees exact splits sum to `expense.amount`.
 
-### 3. Debt Simplification (Circular Debt Elimination)
-Net balance for each member is computed deterministically as:
-```text
-net[member] = total_paid[member] - total_consumed[member]
-```
-If a member pays for an expense they also participate in, their own share cancels out automatically. Creditors ($\text{net} > 0$) and debtors ($\text{net} < 0$) are sorted largest-first and greedily matched until all balances reach zero. Circular chains like `A → B → C → A` cancel out completely, producing minimal settlement transfers.
-
-### 4. Concurrent Editing Safety (`lib/server/store.ts` & `lib/merge.ts`)
-Every trip carries a monotonic `version` integer. `PUT /api/trips/[id]` rejects stale writes with `409 Conflict` and returns the latest server state. The client automatically runs `mergeConcurrentTrip(base, local, remote)` to preserve newly added expenses, members, and stops from both users before retrying.
+### Debt Simplification
+`paidAndConsumed()` computes each member's total paid, total consumed, and `net = paid - consumed`. `settlements()` sorts creditors (`net > 0`) and debtors (`net < 0`) descending by magnitude and matches them greedily until all balances reach `0`.
 
 ---
 
-## Local Setup
+## Tech Stack & Declared Open-Source Libraries
+
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript 5.7
+- **Styling**: Tailwind CSS v4 (`@tailwindcss/postcss`), custom CSS theme tokens
+- **Auth & Database**: `@supabase/supabase-js`, `@supabase/ssr` (Supabase Postgres, OAuth, Realtime)
+- **Maps & Geocoding (Free Tier)**: `maplibre-gl`, OpenFreeMap vector styles, OpenStreetMap Nominatim
+- **AI Suggestions (Free Tier)**: Google Gemini API (`gemini-2.0-flash-lite`)
+- **Icons**: `lucide-react`
+
+---
+
+## Local Setup & Environment Variables
 
 ### Prerequisites
-- Node.js 22+
-- npm (or pnpm)
+- Node.js 22+ and npm
 
-### Steps
+### 1. Install & Configure
 ```bash
-git clone <your-repo-url>
+git clone <your-github-repo-url>
 cd TripSplit
 npm install
 cp .env.example .env.local
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000).
-
-> **Instant Local Mode**: Even before you paste API keys into `.env.local`, TripSplit starts in working Demo Mode with the pre-filled Rajasthan Road Trip, interactive map, local persistence, and deterministic fallback suggestions.
-
-### Running Tests & Checks
-```bash
-npm test          # Runs deterministic finance, late-joiner, rounding, and concurrency tests
-npm run typecheck # Runs TypeScript compiler checks
-npm run build     # Verifies production Next.js build
 ```
 
----
+### 2. Environment Variables (`.env.example`)
 
-## Replacing API Keys & Configuring Free Tiers
+| Variable | Required | Visibility | Purpose |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | For cloud DB & OAuth | Public | Your Supabase Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | For cloud DB & OAuth | Public | Your Supabase public `anon` key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Recommended for Vercel | **Server-only** | Used by Next.js API routes for validated writes |
+| `GEMINI_API_KEY` | Optional (Free tier) | **Server-only** | Google AI Studio key for `/api/suggest` (falls back locally if omitted) |
+| `NEXT_PUBLIC_MAP_STYLE_LIGHT` | Optional | Public | Custom MapLibre style URL (defaults to free OpenFreeMap Positron) |
+| `NEXT_PUBLIC_MAP_STYLE_DARK` | Optional | Public | Custom MapLibre dark style URL |
+| `NEXT_PUBLIC_SITE_URL` | Optional | Public | Canonical deployed URL for OAuth callbacks |
 
-Copy `.env.example` to `.env.local` (for local dev) and add the same variables in **Vercel → Project Settings → Environment Variables**.
-
-| Variable | Visibility | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Public | Your Supabase Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Your Supabase `anon` public key |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Server-only** | Used by Next.js API routes for validated trip writes |
-| `GEMINI_API_KEY` | **Server-only** | Google AI Studio free-tier key for `/api/suggest` |
-| `NEXT_PUBLIC_MAP_STYLE_LIGHT` | Public (Optional) | Custom MapLibre style URL (defaults to free OpenFreeMap) |
-| `NEXT_PUBLIC_MAP_STYLE_DARK` | Public (Optional) | Custom MapLibre dark style URL |
-| `NEXT_PUBLIC_SITE_URL` | Public (Optional) | Canonical production URL for OAuth redirects |
-
-### 1. Supabase Setup (Free Tier)
+### 3. Supabase Database & OAuth Setup
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** in your Supabase Dashboard and run the contents of [`supabase/schema.sql`](supabase/schema.sql). This creates the `profiles` and `trips` tables, indexes, RLS policies, and Realtime publication.
-3. Copy **Project URL**, **anon public key**, and **service_role key** from **Project Settings → API** into `.env.local` / Vercel.
-4. To enable **OAuth Login (Google & GitHub)**:
-   - Go to **Authentication → Providers** in Supabase and enable **Google** and/or **GitHub** with your OAuth Client ID & Secret.
-   - Under **Authentication → URL Configuration**, add your Redirect URLs:
-     - `http://localhost:3000/auth/callback`
-     - `https://your-app.vercel.app/auth/callback`
+2. Open **SQL Editor** and execute [`supabase/schema.sql`](supabase/schema.sql).
+3. Copy your URL, `anon` key, and `service_role` key from **Project Settings → API** into `.env.local`.
+4. Under **Authentication → Providers**, enable **Google** and/or **GitHub** OAuth.
+5. Under **Authentication → URL Configuration**, add:
+   - `http://localhost:3000/auth/callback`
+   - `https://<your-vercel-domain>/auth/callback`
 
-### 2. Google Gemini API Setup (Free Tier)
-1. Create a free API key in [Google AI Studio](https://aistudio.google.com/apikey).
-2. Set `GEMINI_API_KEY=your-key` in `.env.local` and Vercel **without** the `NEXT_PUBLIC_` prefix so it stays strictly server-side.
-3. If the key is missing or hits rate limits, `/api/suggest` automatically returns helpful local fallback tips.
-
-### 3. Maps & Geocoding Setup (Free Tier, Zero Keys Needed)
-- **Map Tiles**: Uses [OpenFreeMap](https://openfreemap.org/) (`https://tiles.openfreemap.org/styles/positron`) via MapLibre GL with zero API key required. You can optionally swap in a MapTiler or Stadia Maps style URL via `NEXT_PUBLIC_MAP_STYLE_LIGHT` / `NEXT_PUBLIC_MAP_STYLE_DARK`.
-- **Geocoding**: Uses [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org/) via `/api/geocode` with an offline city dictionary fallback.
-
----
-
-## Deploying on Vercel
-
-1. Push this repository to GitHub (`.env.local` is gitignored — never commit real keys).
-2. Go to [vercel.com/new](https://vercel.com/new) and import your GitHub repository.
-3. Vercel automatically detects **Next.js**.
-4. Add your environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, and optionally `NEXT_PUBLIC_SITE_URL`) under **Environment Variables**.
-5. Click **Deploy**.
-6. After your first deploy, add `https://<your-vercel-domain>/auth/callback` to Supabase **Authentication → URL Configuration → Redirect URLs**.
-
----
-
-## Project Structure
-
-```text
-app/
-  api/
-    geocode/route.ts      # Free-tier Nominatim geocoding proxy + fallback
-    health/route.ts       # Environment & service readiness check
-    profile/route.ts      # Authenticated user profile GET/PUT
-    suggest/route.ts      # Server-only Gemini AI stop guide + fallback
-    trips/route.ts        # List & create trips
-    trips/[id]/route.ts   # Load & version-checked save trip
-    trips/join/route.ts   # Join trip by code with timestamp tracking
-  auth/callback/route.ts  # Supabase OAuth PKCE code exchange
-  globals.css             # Responsive Light & Dark theme design system
-  layout.tsx              # Theme boot script & metadata
-  page.tsx                # Entry route
-components/
-  AuthModal.tsx           # Google, GitHub, Email Magic Link & Demo sign-in
-  Dashboard.tsx           # Main workspace (Overview, Route, Expenses, Insights)
-  ProfileModal.tsx        # User profile editor & trip list
-  TripMap.tsx             # MapLibre GL interactive route map
-  TripModals.tsx          # Create trip, Join trip, Stop editor, Expense editor, Members
-lib/
-  api.ts                  # Typed client API wrapper + ConflictError
-  demo.ts                 # Pre-filled Rajasthan Road Trip demo data
-  finance.ts              # Deterministic splitting, eligibility, rounding & settlements
-  merge.ts                # Concurrent edit 3-way merge helper
-  server/
-    geocode.ts            # Nominatim + fallback city coordinates
-    store.ts              # Supabase Postgres + KV + memory store with validation
-  supabase/
-    client.ts             # Browser SSR client
-    config.ts             # Safe env detection
-    server.ts             # Server SSR & service-role clients
-  types.ts                # Domain types
-supabase/
-  schema.sql              # Postgres schema, RLS policies & Realtime setup
-tests/
-  finance.test.ts         # Deterministic unit tests for all edge cases
+### 4. Run Locally & Verify
+```bash
+npm run dev       # Starts Next.js dev server at http://localhost:3000
+npm test          # Runs 8 deterministic finance, rounding, transit & concurrency tests
+npm run typecheck # Runs TypeScript type checking
+npm run build     # Verifies production build
 ```
+
+---
+
+## Deploying to Vercel
+
+1. Push your code to a public GitHub repository (ensure `.env.local` and `.tripsplit-data.json` are **not** committed — both are in `.gitignore`).
+2. Import the repository at [vercel.com/new](https://vercel.com/new).
+3. Add the environment variables from `.env.example` under **Project Settings → Environment Variables**.
+4. Deploy (`npm run build` is detected automatically).
+5. Copy your live `https://<your-app>.vercel.app` URL into Supabase **Authentication → URL Configuration → Redirect URLs** as `https://<your-app>.vercel.app/auth/callback` (and set `NEXT_PUBLIC_SITE_URL` in Vercel if desired, then redeploy).
+
+---
+
+## Screenshots
+
+### Landing & OAuth Gate
+![TripSplit Landing Page](docs/screenshots/Landing.png)
+
+### Trip Overview & Interactive Route Map
+![TripSplit Overview](docs/screenshots/Overview.png)
+
+### Multi-Stop Route Editor & Transit Estimates
+![TripSplit Multi-Stop Routes](docs/screenshots/Routes.png)
+
+### End-of-Trip Insights & Minimized Settlement
+![TripSplit Insights and Settlement](docs/screenshots/Insights.png)
+
+---
+
+## Security & Deterministic Money Guarantee
+
+- **No secrets committed**: `.env*` (except `.env.example`) and local fallback data files are gitignored.
+- **Server-only AI & service keys**: `GEMINI_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are only accessed inside Next.js Route Handlers (`app/api/*`) and never exposed to client bundles.
+- **No AI math**: Gemini is used strictly for optional travel suggestions; every split, balance, rounding remainder, and settlement transfer is computed deterministically in [`lib/finance.ts`](lib/finance.ts).
