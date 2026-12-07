@@ -4,6 +4,7 @@ import {
   balances,
   dailySpending,
   eligibleMembers,
+  estimateLegTransit,
   paidAndConsumed,
   settlements,
   splitExpense,
@@ -208,4 +209,35 @@ test('Concurrent trip merge preserves non-conflicting additions from both users'
   assert.equal(merged.expenses.length, 2)
   assert.ok(merged.expenses.some((e) => e.id === 'local-exp'))
   assert.ok(merged.expenses.some((e) => e.id === 'remote-exp'))
+})
+
+test('Changing travel mode recalculates transit time and stop deletions merge cleanly', () => {
+  const s1 = { id: 'del', name: 'Delhi', state: 'Delhi', coordinates: [77.209, 28.6139] as [number, number], date: '', mode: 'train' as const, duration: '', notes: '' }
+  const s2 = { id: 'jai', name: 'Jaipur', state: 'Rajasthan', coordinates: [75.7873, 26.9124] as [number, number], date: '', mode: 'cab' as const, duration: '', notes: '' }
+  const s3 = { id: 'uda', name: 'Udaipur', state: 'Rajasthan', coordinates: [73.7125, 24.5854] as [number, number], date: '', mode: 'flight' as const, duration: '', notes: '' }
+
+  const byTrain = estimateLegTransit(s1, s2, 'train')
+  const byFlight = estimateLegTransit(s1, s2, 'flight')
+  const byWalk = estimateLegTransit(s1, s2, 'walk')
+  assert.ok(byTrain.km > 200)
+  assert.notEqual(byTrain.label, byFlight.label)
+  assert.notEqual(byTrain.label, byWalk.label)
+
+  const base: Trip = {
+    id: 't2',
+    code: 'TST-200',
+    version: 1,
+    name: 'Route test',
+    dates: '7-10 Dec',
+    currency: 'INR',
+    status: 'active',
+    route: [s1, s2, s3],
+    members: members.slice(0, 2),
+    expenses: [],
+    updatedAt: '2025-12-07T00:00:00Z',
+  }
+  const local = { ...base, route: [s1, s3] }
+  const remote = { ...base, version: 2, expenses: [] }
+  const merged = mergeConcurrentTrip(base, local, remote)
+  assert.deepEqual(merged.route.map((s) => s.id), ['del', 'uda'])
 })

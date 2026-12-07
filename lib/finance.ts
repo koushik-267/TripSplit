@@ -135,21 +135,49 @@ export function dailySpending(expenses: Expense[]) {
     })
 }
 
+export function legDistanceKm(from: Stop, to: Stop): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const [lon1, lat1] = from.coordinates
+  const [lon2, lat2] = to.coordinates
+  const dLat = toRad(lat2 - lat1)
+  const dLon = toRad(lon2 - lon1)
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
+  return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))
+}
+
 export function totalRouteDistanceKm(stops: Stop[]): number {
   if (stops.length < 2) return 0
-  const toRad = (deg: number) => (deg * Math.PI) / 180
   let total = 0
   for (let i = 0; i < stops.length - 1; i++) {
-    const [lon1, lat1] = stops[i].coordinates
-    const [lon2, lat2] = stops[i + 1].coordinates
-    const dLat = toRad(lat2 - lat1)
-    const dLon = toRad(lon2 - lon1)
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
-    total += 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    total += legDistanceKm(stops[i], stops[i + 1])
   }
-  return Math.round(total)
+  return total
+}
+
+const MODE_SPEEDS_KMH: Record<string, { speed: number; bufferMinutes: number }> = {
+  flight: { speed: 680, bufferMinutes: 75 },
+  train: { speed: 65, bufferMinutes: 20 },
+  cab: { speed: 52, bufferMinutes: 10 },
+  bus: { speed: 42, bufferMinutes: 15 },
+  bike: { speed: 38, bufferMinutes: 5 },
+  walk: { speed: 4.5, bufferMinutes: 0 },
+}
+
+export function estimateLegTransit(
+  from: Stop,
+  to: Stop,
+  mode: string,
+): { km: number; label: string } {
+  const km = legDistanceKm(from, to)
+  const cfg = MODE_SPEEDS_KMH[mode] ?? MODE_SPEEDS_KMH.cab
+  const totalMinutes = Math.max(5, Math.round((km / cfg.speed) * 60 + cfg.bufferMinutes))
+  const hours = Math.floor(totalMinutes / 60)
+  const mins = totalMinutes % 60
+  if (hours === 0) return { km, label: `~${mins}m` }
+  if (mins === 0) return { km, label: `~${hours}h` }
+  return { km, label: `~${hours}h ${mins}m` }
 }
 
 const currencyLocales: Record<string, string> = {
