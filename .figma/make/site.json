@@ -1,0 +1,10 @@
+{
+  "description": "No specific app functionality is defined; the request describes a responsive, light and dark mode web app with backend, LLM, and map integrations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
