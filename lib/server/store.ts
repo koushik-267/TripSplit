@@ -277,19 +277,21 @@ export async function getTripByIdOrCode(idOrCode: string): Promise<{ trip: Trip 
 }
 
 export async function listTripsForUser(authUserId?: string | null): Promise<{ trips: Trip[]; storage: string }> {
+  if (!authUserId) {
+    return { trips: [], storage: 'none' }
+  }
+
   const { client: supabase } = await getSupabaseWriteClient()
   if (supabase) {
     try {
       const { data, error } = await supabase
         .from('trips')
         .select('data')
+        .contains('member_auth_ids', [authUserId])
         .order('updated_at', { ascending: false })
         .limit(30)
       if (!error && data) {
-        const all = data.map((row) => row.data as Trip)
-        const filtered = authUserId
-          ? all.filter((t) => t.members.some((m) => m.authUserId === authUserId))
-          : all.filter((t) => t.id === demoTrip.id)
+        const filtered = data.map((row) => row.data as Trip)
         for (const t of filtered) saveLocalTrip(t)
         return { trips: filtered, storage: 'supabase' }
       }
@@ -299,9 +301,7 @@ export async function listTripsForUser(authUserId?: string | null): Promise<{ tr
   }
 
   const mem = Array.from(getMemoryTrips().values())
-  const filtered = authUserId
-    ? mem.filter((t) => t.members.some((m) => m.authUserId === authUserId || m.id === 'aman'))
-    : mem
+  const filtered = mem.filter((t) => t.members.some((m) => m.authUserId === authUserId))
   return { trips: filtered, storage: 'local-file' }
 }
 

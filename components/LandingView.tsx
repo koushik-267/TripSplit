@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -15,8 +16,10 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
+import type { UserProfile } from '@/lib/types'
 
 type LandingViewProps = {
+  profile?: UserProfile | null
   dark: boolean
   onToggleTheme: () => void
   onEnterDemo: () => void
@@ -25,6 +28,7 @@ type LandingViewProps = {
 }
 
 export default function LandingView({
+  profile,
   dark,
   onToggleTheme,
   onEnterDemo,
@@ -38,14 +42,14 @@ export default function LandingView({
   const startOAuth = async (provider: 'google' | 'github') => {
     setError('')
     if (!supabase) {
-      setError('Add NEXT_PUBLIC_SUPABASE_URL & ANON_KEY to .env.local to activate OAuth, or try the live demo below.')
+      setError('Add NEXT_PUBLIC_SUPABASE_URL & ANON_KEY to .env.local to activate OAuth, or try the evaluator demo below.')
       return
     }
     setLoading(provider)
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || window.location.origin
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${siteUrl}/auth/callback?next=/` },
+      options: { redirectTo: `${siteUrl}/auth/callback?next=/overview` },
     })
     if (authError) {
       setError(authError.message)
@@ -75,9 +79,15 @@ export default function LandingView({
           <button type="button" className="button ghost" onClick={onOpenJoin}>
             <UserPlus size={15} /> Join trip
           </button>
-          <button type="button" className="button primary" onClick={onOpenEmailAuth}>
-            Sign in
-          </button>
+          {profile ? (
+            <Link href="/overview" className="button primary">
+              Open workspace <ArrowRight size={15} />
+            </Link>
+          ) : (
+            <button type="button" className="button primary" onClick={onOpenEmailAuth}>
+              Sign in
+            </button>
+          )}
         </div>
       </header>
 
@@ -93,36 +103,53 @@ export default function LandingView({
           </p>
 
           <div className="landing-cta-card">
-            <div className="landing-oauth-row">
-              <button
-                type="button"
-                className="oauth-btn"
-                onClick={() => startOAuth('google')}
-                disabled={loading !== null}
-              >
-                {loading === 'google' ? <LoaderCircle size={18} className="spin" /> : <Chrome size={18} />}
-                <span>Continue with Google</span>
-              </button>
-              <button
-                type="button"
-                className="oauth-btn"
-                onClick={() => startOAuth('github')}
-                disabled={loading !== null}
-              >
-                {loading === 'github' ? <LoaderCircle size={18} className="spin" /> : <Github size={18} />}
-                <span>Continue with GitHub</span>
-              </button>
-            </div>
+            {profile ? (
+              <div className="landing-signed-in">
+                <p>
+                  Signed in as <strong>{profile.name}</strong>
+                </p>
+                <Link href="/overview" className="button primary full">
+                  Continue to your trips <ArrowRight size={16} />
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="landing-oauth-row">
+                  <button
+                    type="button"
+                    className="oauth-btn"
+                    onClick={() => startOAuth('google')}
+                    disabled={loading !== null}
+                  >
+                    {loading === 'google' ? <LoaderCircle size={18} className="spin" /> : <Chrome size={18} />}
+                    <span>Continue with Google</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="oauth-btn"
+                    onClick={() => startOAuth('github')}
+                    disabled={loading !== null}
+                  >
+                    {loading === 'github' ? <LoaderCircle size={18} className="spin" /> : <Github size={18} />}
+                    <span>Continue with GitHub</span>
+                  </button>
+                </div>
 
-            {error && <div className="form-alert error">{error}</div>}
+                {error && <div className="form-alert error">{error}</div>}
+              </>
+            )}
 
             <div className="landing-secondary-links">
-              <button type="button" className="text-button" onClick={onOpenEmailAuth}>
-                Use email or guest profile
-              </button>
-              <span>·</span>
+              {!profile && (
+                <>
+                  <button type="button" className="text-button" onClick={onOpenEmailAuth}>
+                    Use email or guest profile
+                  </button>
+                  <span>·</span>
+                </>
+              )}
               <button type="button" className="text-button" onClick={onEnterDemo}>
-                <Compass size={14} /> Explore pre-filled demo trip <ArrowRight size={14} />
+                <Compass size={14} /> Evaluator Demo: Sample Rajasthan Trip <ArrowRight size={14} />
               </button>
             </div>
           </div>
